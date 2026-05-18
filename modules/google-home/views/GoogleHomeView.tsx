@@ -1,7 +1,13 @@
 import React from 'react';
 import { useSystemStore } from '@core/state/stores/useSystemStore';
-import { selectInfrastructure, selectIsAuthenticating } from '@core/state/selectors/system.selectors';
-import { googleAuthService } from '@shared/services/googleAuthService';
+import { selectInfrastructure } from '@core/state/selectors/system.selectors';
+import { useAuthStore, AuthState } from '@core/state/stores/useAuthStore';
+import { authManager } from '@core/auth/runtime/AuthManager';
+import { useDeviceStore } from '@core/google-home/state/useDeviceStore';
+import { useCommandStore } from '@core/command-runtime/state/useCommandStore';
+import { CommandType } from '@core/command-runtime/types';
+import { CognitiveAwarenessPanel } from '@core/cognitive-runtime/feedback/CognitiveAwarenessPanel';
+import { ProductionDiagnosticsPanel } from '@core/production/diagnostics/ProductionDiagnosticsPanel';
 import { 
   LucideShieldCheck, 
   LucideShieldX, 
@@ -9,7 +15,18 @@ import {
   LucideRefreshCw, 
   LucideUnlock, 
   LucideGlobe, 
-  LucideLock 
+  LucideLock,
+  LucideLamp,
+  LucideTv,
+  LucideSmartphone,
+  LucideSpeaker,
+  LucideZap,
+  LucideThermometer,
+  LucideLayout,
+  LucideBrain,
+  LucideHistory,
+  LucideActivity,
+  LucideTerminal
 } from 'lucide-react';
 import { Badge } from '@ui/badge';
 import { Separator } from '@ui/separator';
@@ -18,15 +35,32 @@ import { cn } from '@lib/utils';
 
 export function GoogleHomeView() {
   const infrastructure = useSystemStore(selectInfrastructure);
-  const isAuthenticating = useSystemStore(selectIsAuthenticating);
-  const { linked, lastSync } = infrastructure.googleHome;
+  const { state: authState } = useAuthStore();
+  const linked = authState === AuthState.AUTHENTICATED;
+  const isAuthenticating = authState === AuthState.AUTHENTICATING;
+  const { lastSync } = infrastructure.googleHome;
+
+  const { devices, ecosystem } = useDeviceStore();
+  const { auditHistory } = useCommandStore();
+  const deviceList = Object.values(devices);
 
   const handleLink = async () => {
-    await googleAuthService.login();
+    await authManager.login();
   };
 
   const handleUnlink = async () => {
-    await googleAuthService.logout();
+    await authManager.logout();
+  };
+
+  const getDeviceIcon = (type: string) => {
+    switch (type) {
+      case 'LIGHT': return <LucideLamp size={18} />;
+      case 'TV': return <LucideTv size={18} />;
+      case 'SPEAKER': return <LucideSpeaker size={18} />;
+      case 'OUTLET': return <LucideZap size={18} />;
+      case 'SENSOR': return <LucideThermometer size={18} />;
+      default: return <LucideSmartphone size={18} />;
+    }
   };
 
   return (
@@ -134,6 +168,164 @@ export function GoogleHomeView() {
           </div>
         </div>
       </OrionCard>
+
+      {/* PRODUCTION LAYER */}
+      {linked && (
+        <ProductionDiagnosticsPanel />
+      )}
+
+      {/* COGNITIVE LAYER */}
+      {linked && (
+        <CognitiveAwarenessPanel />
+      )}
+
+      {/* DEVICE REGISTRY VISUALIZATION */}
+      {linked && deviceList.length > 0 && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between px-4 lg:px-0">
+            <div className="flex items-center gap-3">
+              <LucideLayout size={20} className="text-primary" />
+              <h3 className="text-xs font-mono uppercase tracking-[0.4em] text-neutral-500">Device_Registry_Snapshot</h3>
+            </div>
+            <Badge variant="outline" className="text-[10px] font-mono border-primary/20 text-primary uppercase">
+              {deviceList.length} Active_Nodes
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {Object.values(ecosystem.rooms).map(room => (
+              <OrionPanel key={room.id} className="p-6 space-y-4 border-white/5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-lg font-display font-bold text-white uppercase italic tracking-tight">{room.name}</h4>
+                  <span className="text-[8px] font-mono text-neutral-600 uppercase">{room.devices.length} Devices</span>
+                </div>
+                <div className="space-y-2">
+                  {room.devices.map(deviceId => {
+                    const device = devices[deviceId];
+                    if (!device) return null;
+                    return (
+                        <div 
+                          key={deviceId} 
+                          onClick={() => {
+                            if (device.status === 'ONLINE') {
+                              import('@core/command-runtime/pipeline/SecureCommandPipeline').then(m => {
+                                m.SecureCommandPipeline.execute(
+                                  CommandType.GOOGLE_HOME,
+                                  device.id,
+                                  'TOGGLE_STATE'
+                                );
+                              });
+                            }
+                          }}
+                          className={cn(
+                            "flex items-center justify-between p-3 rounded-xl bg-white/[0.02] border border-white/5 transition-all group",
+                            device.status === 'ONLINE' ? "cursor-pointer hover:border-primary/30 hover:bg-primary/[0.02]" : "opacity-60 cursor-not-allowed"
+                          )}
+                        >
+                        <div className="flex items-center gap-3">
+                          <div className={cn(
+                            "w-8 h-8 rounded-lg flex items-center justify-center transition-colors relative",
+                            device.status === 'ONLINE' ? "bg-primary/10 text-primary" : "bg-neutral-900 text-neutral-700"
+                          )}>
+                            {getDeviceIcon(device.type)}
+                            {device.activity === 'ACTIVE' && device.status === 'ONLINE' && (
+                              <div className="absolute -top-1 -right-1 w-2 h-2 bg-primary rounded-full border-2 border-[#030303] animate-pulse" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <p className="text-xs font-display font-medium text-white tracking-wide uppercase">{device.name}</p>
+                              {device.activity === 'ACTIVE' && (
+                                <Badge className="h-3 px-1 text-[6px] font-mono bg-primary/20 text-primary border-none">ACTIVE</Badge>
+                              )}
+                            </div>
+                            <p className="text-[8px] font-mono text-neutral-600 uppercase">
+                              {device.metadata.manufacturer || 'Generic'} // {device.type} // LAST_SEEN: {new Date(device.lastSeen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className={cn(
+                            "w-1 h-1 rounded-full",
+                            device.status === 'ONLINE' ? "bg-primary animate-pulse" : "bg-neutral-800"
+                          )} />
+                          <span className={cn(
+                            "text-[8px] font-mono uppercase",
+                            device.status === 'ONLINE' ? "text-primary/60" : "text-neutral-700"
+                          )}>{device.status === 'ONLINE' ? 'SY' : 'OFF'}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </OrionPanel>
+            ))}
+          </div>
+        </div>
+      )}
+      {/* COMMAND AUDIT LOG */}
+      {linked && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between px-4 lg:px-0">
+            <div className="flex items-center gap-3">
+              <LucideHistory size={20} className="text-primary" />
+              <h3 className="text-xs font-mono uppercase tracking-[0.4em] text-neutral-500">Command_Audit_Runtime</h3>
+            </div>
+          </div>
+
+          <OrionPanel className="p-0 overflow-hidden border-white/5">
+            <div className="bg-white/[0.03] border-b border-white/5 p-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <LucideTerminal size={14} className="text-primary" />
+                <span className="text-[10px] font-mono text-white uppercase tracking-widest">Execution_History</span>
+              </div>
+              <span className="text-[8px] font-mono text-neutral-600 uppercase">Secure_Pipeline_Active</span>
+            </div>
+            
+            <div className="max-h-[300px] overflow-y-auto no-scrollbar">
+              {auditHistory.length === 0 ? (
+                <div className="p-10 flex flex-col items-center justify-center text-center opacity-30">
+                  <LucideActivity size={32} className="mb-4 text-neutral-700" />
+                  <p className="text-[10px] font-mono uppercase tracking-widest text-neutral-500">No_Audit_Records_Detected</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-white/5">
+                  {auditHistory.map(entry => (
+                    <div key={entry.id} className="p-4 flex items-center justify-between hover:bg-white/[0.01] transition-colors">
+                      <div className="flex items-center gap-4">
+                        <div className={cn(
+                          "w-2 h-2 rounded-full",
+                          entry.status === CommandStatus.SUCCESS ? "bg-green-500" : 
+                          entry.status === CommandStatus.FAILED ? "bg-red-500" : "bg-primary animate-pulse"
+                        )} />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono text-white uppercase">{entry.action}</span>
+                            <span className="text-[8px] font-mono text-neutral-600 uppercase">// {entry.deviceId}</span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1">
+                             <span className="text-[8px] font-mono text-neutral-500 uppercase">{entry.userEmail}</span>
+                             <span className="text-[8px] font-mono text-neutral-700 uppercase">{new Date(entry.timestamp).toLocaleTimeString()}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <Badge variant="outline" className={cn(
+                          "text-[8px] font-mono border-none h-4 uppercase",
+                          entry.status === CommandStatus.SUCCESS ? "text-green-500" : 
+                          entry.status === CommandStatus.FAILED ? "text-red-500" : "text-primary"
+                        )}>
+                          {entry.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </OrionPanel>
+        </div>
+      )}
     </div>
   </div>
   );

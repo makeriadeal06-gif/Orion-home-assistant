@@ -83,21 +83,24 @@ export const OrionButton = React.forwardRef<HTMLButtonElement, OrionButtonProps>
 OrionButton.displayName = "OrionButton";
 
 // --- OrionPanel ---
-export const OrionPanel = ({ title, children, className, action }: { title?: string, children: React.ReactNode, className?: string, action?: React.ReactNode }) => {
-  return (
-    <OrionCard variant="default" className={cn("p-0 flex flex-col", className)}>
-      {(title || action) && (
-        <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between">
-          <h3 className="font-display text-sm font-bold uppercase tracking-wider text-neutral-400">{title}</h3>
-          {action}
+export const OrionPanel = React.forwardRef<HTMLDivElement, { title?: string, children: React.ReactNode, className?: string, action?: React.ReactNode }>(
+  ({ title, children, className, action }, ref) => {
+    return (
+      <OrionCard ref={ref} variant="default" className={cn("p-0 flex flex-col", className)}>
+        {(title || action) && (
+          <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between">
+            <h3 className="font-display text-sm font-bold uppercase tracking-wider text-neutral-400">{title}</h3>
+            {action}
+          </div>
+        )}
+        <div className="p-5 flex-1">
+          {children}
         </div>
-      )}
-      <div className="p-5 flex-1">
-        {children}
-      </div>
-    </OrionCard>
-  );
-};
+      </OrionCard>
+    );
+  }
+);
+OrionPanel.displayName = "OrionPanel";
 
 // --- OrionStatusBadge ---
 export const OrionStatusBadge = ({ status, label }: { status: 'operational' | 'recovery' | 'critical' | 'cognitive', label?: string }) => {

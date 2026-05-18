@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as LucideIcons from 'lucide-react';
 import { useSystemStore } from '@core/state/stores/useSystemStore';
-import { selectInfrastructure, selectIsAuthenticating } from '@core/state/selectors/system.selectors';
+import { selectInfrastructure } from '@core/state/selectors/system.selectors';
+import { useAuthStore, AuthState } from '@core/state/stores/useAuthStore';
 import { moduleRegistry } from '@core/modules/registry/ModuleRegistry';
 import { 
   Tooltip,
@@ -13,13 +14,16 @@ import {
 } from '@ui/tooltip';
 import { Separator } from '@ui/separator';
 import { OrionStatusBadge, OrionIndicator, OrionVoiceWave, OrionRealtimeFeed } from './components/OrionUI';
+import { CommandFeedbackOverlay } from '@core/command-runtime/feedback/CommandFeedbackOverlay';
+import { DistributedStatusIndicator, NodeFleetOverlay } from '@core/distributed-runtime/feedback/DistributedStatusIndicator';
 import { cn } from '@lib/utils';
 
 export function OrionShell({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const infrastructure = useSystemStore(selectInfrastructure);
-  const isAuthenticating = useSystemStore(selectIsAuthenticating);
+  const { user, state: authState } = useAuthStore();
+  const isAuthenticating = authState === AuthState.AUTHENTICATING;
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [cognitiveState, setCognitiveState] = useState<'IDLE' | 'THINKING' | 'LISTENING' | 'RESPONSIVE'>('IDLE');
@@ -164,7 +168,7 @@ export function OrionShell({ children }: { children: React.ReactNode }) {
                 <div className="flex items-center gap-2 lg:gap-3">
                    <h2 className="text-sm lg:text-lg font-display font-bold text-white uppercase tracking-tight truncate max-w-[150px] sm:max-w-none">{activeModule.name}</h2>
                    <div className="hidden sm:block">
-                     <OrionStatusBadge status="operational" label="stable" />
+                     <DistributedStatusIndicator />
                    </div>
                 </div>
               </div>
@@ -199,9 +203,27 @@ export function OrionShell({ children }: { children: React.ReactNode }) {
               </div>
 
               <div className="flex items-center gap-2 pl-6 border-l border-white/5">
-                <div className="w-8 h-8 rounded-full bg-primary/20 border border-primary/20 flex items-center justify-center text-primary font-mono text-xs">
-                  A
-                </div>
+                {user ? (
+                  <div className="flex items-center gap-3">
+                    {!isSidebarCollapsed && (
+                      <div className="flex flex-col items-end">
+                        <span className="text-[10px] font-display font-bold text-white uppercase tracking-tight">{user.displayName || 'ORION_USER'}</span>
+                        <span className="text-[8px] font-mono text-primary uppercase">SYNCED</span>
+                      </div>
+                    )}
+                    <div className="w-8 h-8 rounded-full bg-primary/20 border border-primary/20 flex items-center justify-center text-primary font-mono text-xs overflow-hidden">
+                      {user.photoURL ? (
+                        <img src={user.photoURL} alt="avatar" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      ) : (
+                        (user.displayName?.[0] || user.email?.[0] || 'O').toUpperCase()
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-neutral-600 font-mono text-xs">
+                    ?
+                  </div>
+                )}
               </div>
             </div>
           </header>
@@ -273,6 +295,8 @@ export function OrionShell({ children }: { children: React.ReactNode }) {
              </motion.div>
           </div>
         )}
+        <CommandFeedbackOverlay />
+        <NodeFleetOverlay />
       </div>
     </TooltipProvider>
   );

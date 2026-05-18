@@ -40,8 +40,41 @@ export function VoiceView() {
               <LucideMic size={32} strokeWidth={1.5} />
             </motion.div>
             
-            <div className="space-y-2">
-              <h2 className="text-4xl font-display font-black text-white tracking-widest uppercase italic">AURA_COGNITION</h2>
+            <div className="space-y-2 relative group">
+              <div className="absolute inset-0 -inset-x-20 -inset-y-10 flex items-center justify-center pointer-events-none overflow-visible">
+                <div 
+                  className="grid gap-3 opacity-20" 
+                  style={{ 
+                    gridTemplateColumns: `repeat(13, minmax(0, 1fr))`,
+                  }}
+                >
+                  {[...Array(169)].map((_, i) => {
+                    const row = Math.floor(i / 13);
+                    const col = i % 13;
+                    const dist = Math.sqrt(Math.pow(row - 6, 2) + Math.pow(col - 6, 2));
+                    return (
+                      <motion.div
+                        key={i}
+                        className="w-1 h-1 rounded-full bg-primary"
+                        animate={isListening ? {
+                          scale: [1, 1.2, 0.75, 1],
+                          opacity: [0.2, 1, 0.2, 0.2]
+                        } : {
+                          scale: 1,
+                          opacity: 0.1
+                        }}
+                        transition={{
+                          duration: 2,
+                          repeat: Infinity,
+                          delay: dist * 0.15,
+                          ease: "easeInOut"
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <h2 className="text-4xl font-display font-black text-white tracking-widest uppercase italic relative z-10">AURA_COGNITION</h2>
               <OrionStatusBadge status={isListening ? "cognitive" : "operational"} label={isListening ? "listening_active" : "system_ready"} />
             </div>
           </div>

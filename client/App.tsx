@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useSystemStore } from '@core/state/stores/useSystemStore';
 import { moduleRegistry } from '@core/modules/registry/ModuleRegistry';
 import { registerAllModules } from '@core/modules/registry/registerModules';
-import { ModuleLoader } from '@core/modules/loader/ModuleLoader';
 import { runtimeManager } from '@core/runtime/RuntimeManager';
 import { moduleHealthMonitor } from '@core/modules/health/ModuleHealthMonitor';
+import { routerManager } from '@core/router/RouterManager';
+import { NavigationEngine } from '@core/router/NavigationEngine';
 import { OrionShell } from './OrionShell';
 
 export default function App() {
@@ -14,29 +15,36 @@ export default function App() {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    // 1. Initial Registration
-    registerAllModules();
-    
-    // 2. Runtime Bootstrap
-    runtimeManager.bootstrap();
+    const boot = async () => {
+      // 1. Module Registration
+      registerAllModules();
+      
+      // 2. Router Bootstrap (Syncs routes from modules)
+      await routerManager.bootstrap();
 
-    // 3. Initialize Registered Modules
-    moduleRegistry.initializeAll().then(() => {
+      // 3. Runtime Bootstrap
+      await runtimeManager.bootstrap();
+
+      // 4. Initialize Registered Modules
+      await moduleRegistry.initializeAll();
+      
       setIsReady(true);
       moduleHealthMonitor.start();
-    });
+    };
+
+    boot();
 
     return () => {
-      runtimeManager.shutdown();
-      moduleHealthMonitor.stop();
+      // Cleanup
     };
   }, []);
 
-  // Sync currentView store with URL
+  // Sync currentView store and persist route
   useEffect(() => {
     const activeMod = moduleRegistry.getAllModules().find(m => m.route === location.pathname);
     if (activeMod) {
       setCurrentView(activeMod.id);
+      routerManager.persistRoute(location.pathname);
     }
   }, [location.pathname, setCurrentView]);
 
@@ -55,15 +63,7 @@ export default function App() {
 
   return (
     <OrionShell>
-      <Routes>
-        {moduleRegistry.getAllModules().map(mod => (
-          <Route 
-            key={mod.id} 
-            path={mod.route} 
-            element={<ModuleLoader component={mod.component} name={mod.name} />} 
-          />
-        ))}
-      </Routes>
+      <NavigationEngine />
     </OrionShell>
   );
 }

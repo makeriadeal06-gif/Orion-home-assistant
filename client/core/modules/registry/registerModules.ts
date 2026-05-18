@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { moduleRegistry } from './ModuleRegistry';
+import { logger } from '../../logger/Logger';
 import { 
   LucideLayoutDashboard, 
   LucideServer, 
@@ -13,7 +14,10 @@ import {
 } from 'lucide-react';
 
 export function registerAllModules() {
-  console.log('[MODULE_REGISTRY] Initializing bulk registration...');
+  if (moduleRegistry.isRegistered()) return;
+
+  logger.info('MODULE_REGISTRY', 'Boot sequence started');
+  logger.info('MODULE_REGISTRY', 'Registering modules...');
 
   moduleRegistry.register({
     id: 'dashboard',
@@ -21,7 +25,8 @@ export function registerAllModules() {
     version: '2.0.0',
     route: '/',
     icon: LucideLayoutDashboard,
-    component: lazy(() => import('../../../../modules/orion-core/views/DashboardView').then(m => ({ default: m.DashboardView })))
+    component: lazy(() => import('../../../../modules/orion-core/views/DashboardView').then(m => ({ default: m.DashboardView }))),
+    metadata: { description: 'Central system intelligence & health overview' }
   });
 
   moduleRegistry.register({
@@ -30,7 +35,8 @@ export function registerAllModules() {
     version: '1.5.0',
     route: '/devices',
     icon: LucideServer,
-    component: lazy(() => import('../../../../modules/devices/views/DevicesView').then(m => ({ default: m.DevicesView })))
+    component: lazy(() => import('../../../../modules/devices/views/DevicesView').then(m => ({ default: m.DevicesView }))),
+    metadata: { description: 'Networked nodes management & control' }
   });
 
   moduleRegistry.register({
@@ -43,7 +49,8 @@ export function registerAllModules() {
     healthcheck: async () => {
       const { mqttManager } = await import('../../runtime/MqttManager');
       return mqttManager.getState() === 'CONNECTED';
-    }
+    },
+    metadata: { description: 'Real-time protocol monitor & broker link' }
   });
 
   moduleRegistry.register({
@@ -52,7 +59,8 @@ export function registerAllModules() {
     version: '1.0.0',
     route: '/google-home',
     icon: LucideGlobe,
-    component: lazy(() => import('../../../../modules/google-home/views/GoogleHomeView').then(m => ({ default: m.GoogleHomeView })))
+    component: lazy(() => import('../../../../modules/google-home/views/GoogleHomeView').then(m => ({ default: m.GoogleHomeView }))),
+    metadata: { description: 'Cloud synchronization & Home Graph link' }
   });
 
   moduleRegistry.register({
@@ -61,7 +69,8 @@ export function registerAllModules() {
     version: '1.1.0',
     route: '/triggercmd',
     icon: LucideTerminal,
-    component: lazy(() => import('../../../../modules/triggercmd/views/TriggerCMDView').then(m => ({ default: m.TriggerCMDView })))
+    component: lazy(() => import('../../../../modules/triggercmd/views/TriggerCMDView').then(m => ({ default: m.TriggerCMDView }))),
+    metadata: { description: 'Remote command execution engine' }
   });
 
   moduleRegistry.register({
@@ -70,7 +79,8 @@ export function registerAllModules() {
     version: '2.0.0',
     route: '/voice',
     icon: LucideMic,
-    component: lazy(() => import('../../../../modules/voice/views/VoiceView').then(m => ({ default: m.VoiceView })))
+    component: lazy(() => import('../../../../modules/voice/views/VoiceView').then(m => ({ default: m.VoiceView }))),
+    metadata: { description: 'Natural language processing & voice engine' }
   });
 
   moduleRegistry.register({
@@ -79,7 +89,8 @@ export function registerAllModules() {
     version: '1.0.0',
     route: '/automation',
     icon: LucideWorkflow,
-    component: lazy(() => import('../../../../modules/automation/views/AutomationView').then(m => ({ default: m.AutomationView })))
+    component: lazy(() => import('../../../../modules/automation/views/AutomationView').then(m => ({ default: m.AutomationView }))),
+    metadata: { description: 'Rules, scenes and trigger-action logic' }
   });
 
   moduleRegistry.register({
@@ -88,7 +99,8 @@ export function registerAllModules() {
     version: '1.0.0',
     route: '/ecosystem',
     icon: LucideLayers,
-    component: lazy(() => import('../../../../modules/ecosystem/views/EcosystemView').then(m => ({ default: m.EcosystemView })))
+    component: lazy(() => import('../../../../modules/ecosystem/views/EcosystemView').then(m => ({ default: m.EcosystemView }))),
+    metadata: { description: 'Cross-platform integration overview' }
   });
 
   moduleRegistry.register({
@@ -97,8 +109,11 @@ export function registerAllModules() {
     version: '1.0.0',
     route: '/settings',
     icon: LucideSettings,
-    component: lazy(() => import('../../../../modules/settings/views/SettingsView').then(m => ({ default: m.SettingsView })))
+    component: lazy(() => import('../../../../modules/settings/views/SettingsView').then(m => ({ default: m.SettingsView }))),
+    metadata: { description: 'Core parameters & security hardening' }
   });
 
-  console.log(`[MODULE_REGISTRY] ${moduleRegistry.getAllModules().length} modules registered successfully.`);
+  moduleRegistry.setRegistered(true);
+  logger.info('MODULE_REGISTRY', 'Validation complete');
+  logger.info('MODULE_REGISTRY', 'Ready');
 }

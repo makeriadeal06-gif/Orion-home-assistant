@@ -6,6 +6,10 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from "@google/genai";
+import { backendMqttManager } from './mqtt/MqttManager';
+import { triggerCmdService } from './services/TriggerCMDService';
+import { authService } from './services/AuthService';
+import { nodeService } from './services/NodeService';
 
 dotenv.config();
 
@@ -28,7 +32,13 @@ async function startServer() {
   const httpServer = createServer(app);
   const io = new Server(httpServer, {
     cors: { origin: '*' },
+    pingInterval: 10000,
+    pingTimeout: 5000,
   });
+
+  // Initialize Backend MQTT
+  backendMqttManager.init(io);
+  triggerCmdService.init(io);
 
   app.use(cors());
   app.use(express.json());
@@ -41,74 +51,86 @@ async function startServer() {
 
   // --- API Routes ---
   
-  // Mock Auth State
-  let isLinked = false;
-  let lastSync = 0;
-
   app.get('/api/auth/status', (req, res) => {
-    res.json({ linked: isLinked, lastSync });
+    res.json(authService.getStatus());
   });
 
-  app.get('/api/auth/google/login', (req, res) => {
-    const redirectUri = req.query.redirectUri as string;
-    
-    // Construct real Google OAuth URL
-    const params = new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID || 'mock_client_id',
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      scope: 'openid email profile', // Removed homegraph as requested
-      access_type: 'offline',
-      prompt: 'consent'
-    });
-
-    const url = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
-    res.json({ url });
-  });
-
-  app.get(['/api/auth/google/callback', '/api/auth/google/callback/'], (req, res) => {
-    console.log('[AUTH_CALLBACK] Hit successfully');
-    isLinked = true;
-    lastSync = Date.now();
-    res.send(`
-      <html>
-        <body style="background: #000; color: #06b6d4; font-family: monospace; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden;">
-          <div style="text-align: center;">
-            <h1 style="font-size: 3rem; margin-bottom: 0;">LINK_SUCCESS</h1>
-            <p style="opacity: 0.5;">SECURE_HANDSHAKE_COMPLETE</p>
-            <script>
-              if (window.opener) {
-                window.opener.postMessage({ type: 'GOOGLE_AUTH_SUCCESS' }, '*');
-                setTimeout(() => window.close(), 1500);
-              } else {
-                document.body.innerHTML += '<p style="color:red">No opener found. Closing in 5s...</p>';
-                setTimeout(() => window.close(), 5000);
-              }
-            </script>
-          </div>
-        </body>
-      </html>
-    `);
-  });
-
-  // Diagnostic catch-all for auth
-  app.all('/api/auth/google/*', (req, res) => {
-    console.warn(`[AUTH_DIAGNOSTIC] Fallback hit for ${req.method} ${req.url}`);
-    res.status(404).json({ 
-      error: 'ROUTE_NOT_FOUND', 
-      path: req.url, 
-      method: req.method,
-      tip: 'Check trailing slashes or method'
-    });
+  app.post('/api/auth/session', (req, res) => {
+    const { isAuthenticated } = req.body;
+    authService.setAuthenticated(isAuthenticated);
+    res.json({ success: true });
   });
 
   app.post('/api/auth/logout', (req, res) => {
-    isLinked = false;
+    authService.setAuthenticated(false);
     res.json({ success: true });
   });
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: Date.now() });
+  });
+
+  // GOOGLE HOME ECOSYSTEM (PASSIVE DISCOVERY)
+  app.get('/api/google-home/ecosystem', (req, res) => {
+    // Simulated discovery data from ecosystem mapping
+    const devices = [
+      {
+        id: 'gh_light_01',
+        name: 'Living Room Light',
+        type: 'LIGHT',
+        room: 'Living Room',
+        status: 'ONLINE',
+        activity: 'IDLE',
+        lastSeen: Date.now(),
+        traits: {
+          brightness: { name: 'brightness', value: 80, updatedAt: Date.now() },
+          color: { name: 'color', value: '#FFFFFF', updatedAt: Date.now() }
+        },
+        metadata: { manufacturer: 'Philips', model: 'Hue White' }
+      },
+      {
+        id: 'gh_tv_01',
+        name: 'Main TV',
+        type: 'TV',
+        room: 'Living Room',
+        status: 'ONLINE',
+        activity: 'ACTIVE',
+        lastSeen: Date.now(),
+        traits: {
+          volume: { name: 'volume', value: 25, updatedAt: Date.now() },
+          activeApp: { name: 'activeApp', value: 'Youtube', updatedAt: Date.now() }
+        },
+        metadata: { manufacturer: 'Samsung', model: 'QLED 4K' }
+      },
+      {
+        id: 'gh_outlet_01',
+        name: 'Coffee Maker',
+        type: 'OUTLET',
+        room: 'Kitchen',
+        status: 'OFFLINE',
+        activity: 'UNKNOWN',
+        lastSeen: Date.now() - 3600000,
+        traits: {
+          power: { name: 'power', value: false, updatedAt: Date.now() }
+        },
+        metadata: { manufacturer: 'TP-Link', model: 'Kasa Smart' }
+      },
+      {
+        id: 'gh_speaker_01',
+        name: 'Kitchen Speaker',
+        type: 'SPEAKER',
+        room: 'Kitchen',
+        status: 'ONLINE',
+        activity: 'IDLE',
+        lastSeen: Date.now(),
+        traits: {
+          volume: { name: 'volume', value: 40, updatedAt: Date.now() }
+        },
+        metadata: { manufacturer: 'Google', model: 'Nest Mini' }
+      }
+    ];
+
+    res.json(devices);
   });
 
   app.post('/api/orion/process', async (req, res) => {
@@ -127,6 +149,33 @@ async function startServer() {
   // --- Socket Logic ---
   io.on('connection', (socket) => {
     console.log('Client connected:', socket.id);
+
+    // Initial Status Push
+    socket.emit('mqtt:status', { 
+      connected: (backendMqttManager as any).connected, 
+      timestamp: Date.now() 
+    });
+
+    socket.emit('trigger:devices', triggerCmdService.getDevices());
+
+    // --- Distributed Node Logic ---
+    socket.on('node:heartbeat', (node) => {
+      nodeService.updateNode(node);
+      io.emit('node:sync', nodeService.getAllNodes());
+    });
+
+    socket.on('sync:event', (data) => {
+      socket.broadcast.emit('sync:event', data);
+    });
+
+    socket.on('mqtt:publish', ({ topic, message }) => {
+      backendMqttManager.publish(topic, message);
+    });
+
+    socket.on('trigger:execute', ({ deviceId }) => {
+      triggerCmdService.execute(deviceId);
+    });
+
     const statsInterval = setInterval(() => {
       socket.emit('systemStats', {
         cpu: Math.random() * 100,
@@ -140,6 +189,12 @@ async function startServer() {
       console.log('Client disconnected:', socket.id);
     });
   });
+
+  // Background Node Cleanup
+  setInterval(() => {
+    nodeService.getAllNodes(); // Triggers internal cleanup
+    io.emit('node:sync', nodeService.getAllNodes());
+  }, 10000);
 
   // --- Vite Middleware ---
   if (process.env.NODE_ENV !== "production") {

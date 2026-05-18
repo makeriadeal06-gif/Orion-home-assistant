@@ -1,9 +1,22 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { LucideTerminal, LucidePlay, LucideCommand, LucidePlus } from 'lucide-react';
 import { OrionCard, OrionPanel, OrionButton, OrionStatusBadge } from '@client/components/OrionUI';
 import { motion } from 'framer-motion';
+import { triggerManager, TriggerDevice } from '@core/runtime/TriggerManager';
 
 export function TriggerCMDView() {
+  const [devices, setDevices] = useState<TriggerDevice[]>([]);
+
+  useEffect(() => {
+    return triggerManager.subscribe((newDevices) => {
+      setDevices(newDevices);
+    });
+  }, []);
+
+  const handleRun = (id: string) => {
+    triggerManager.execute(id);
+  };
+
   return (
     <div className="space-y-12 pb-20">
       {/* HEADER SECTION */}
@@ -26,20 +39,20 @@ export function TriggerCMDView() {
           </div>
           <div className="space-y-1">
             <h2 className="text-4xl font-display font-black text-white italic tracking-tighter uppercase">CMD_INFRASTRUCTURE</h2>
-            <OrionStatusBadge status="recovery" label="waiting_for_agent" />
+            <OrionStatusBadge 
+              status={devices.length > 0 ? "active" : "recovery"} 
+              label={devices.length > 0 ? "agent_ready" : "waiting_for_agent"} 
+            />
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-           {[
-             { name: 'PC Sleep', cmd: 'powercfg /h off', server: 'OFFICE-DESKTOP' },
-             { name: 'Open Spotify', cmd: 'start spotify', server: 'OFFICE-DESKTOP' },
-             { name: 'Backup Server', cmd: 'bash backup.sh', server: 'LINUX-CORE' },
-             { name: 'Restart Hub', cmd: 'sudo systemctl restart orion', server: 'RASPBERRY-PI-4' },
-             { name: 'Toggle Displays', cmd: 'display-cli --toggle', server: 'OFFICE-DESKTOP' },
-             { name: 'Clear Logs', cmd: 'rm -rf ./logs/*.log', server: 'GEN-CORE' },
-           ].map((cmd, i) => (
-             <div key={i} className="bg-white/[0.02] border border-white/5 hover:border-orange-500/30 p-6 rounded-[2rem] transition-all group relative overflow-hidden">
+           {devices.length === 0 ? (
+             <div className="col-span-full py-20 text-center border-2 border-dashed border-white/5 rounded-[2rem]">
+               <p className="text-neutral-600 font-mono uppercase tracking-[0.3em]">No devices linked to bridge</p>
+             </div>
+           ) : devices.map((cmd) => (
+             <div key={cmd.id} className="bg-white/[0.02] border border-white/5 hover:border-orange-500/30 p-6 rounded-[2rem] transition-all group relative overflow-hidden">
                 <div className="absolute top-0 right-0 p-6 opacity-0 group-hover:opacity-5 transition-opacity pointer-events-none">
                   <LucideCommand size={100} />
                 </div>
@@ -58,6 +71,7 @@ export function TriggerCMDView() {
                 
                 <OrionButton 
                   variant="default"
+                  onClick={() => handleRun(cmd.id)}
                   className="w-full flex items-center justify-center gap-3 bg-orange-500/10 border-orange-500/20 text-orange-500 py-4 rounded-xl font-display font-bold uppercase italic tracking-widest hover:bg-orange-500 hover:text-black transition-all"
                 >
                    <LucidePlay size={16} />

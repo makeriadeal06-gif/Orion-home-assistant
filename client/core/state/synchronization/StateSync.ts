@@ -51,6 +51,10 @@ class StateSync {
     useSystemStore.getState().setAuthenticating(status);
   }
 
+  public updateAuthState(linked: boolean) {
+    useSystemStore.getState().updateInfraStatus('googleHome', { linked });
+  }
+
   // Metrics Sync
   public setCPUPressure(pressure: 'LOW' | 'MODERATE' | 'HIGH') {
     useSystemStore.getState().setCPUPressure(pressure);

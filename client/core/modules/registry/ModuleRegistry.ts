@@ -1,9 +1,11 @@
 import { OrionModule, ModuleState, RegisteredModule } from '../types/module';
+import { logger } from '../../logger/Logger';
 
 class ModuleRegistry {
   private static instance: ModuleRegistry;
   private modules: Map<string, RegisteredModule> = new Map();
   private initialized = false;
+  private registered = false;
 
   private constructor() {}
 
@@ -14,14 +16,19 @@ class ModuleRegistry {
     return ModuleRegistry.instance;
   }
 
+  public setRegistered(status: boolean) {
+    this.registered = status;
+  }
+
+  public isRegistered(): boolean {
+    return this.registered;
+  }
+
   public register(module: OrionModule) {
     if (this.modules.has(module.id)) {
-      console.warn(`[MODULE_REGISTRY] Module ${module.id} already registered. Skipping.`);
       return;
     }
 
-    console.log(`[MODULE_REGISTRY] Registering: ${module.id} v${module.version}`);
-    
     this.modules.set(module.id, {
       ...module,
       state: ModuleState.REGISTERED,
@@ -47,9 +54,7 @@ class ModuleRegistry {
     if (this.initialized) return;
     this.initialized = true;
 
-    console.log('[MODULE_REGISTRY] Initializing all registered modules...');
-    
-    // Sort by dependencies if any
+    // Sort by modules
     const sortedModules = this.getSortedModules();
 
     for (const module of sortedModules) {
@@ -59,18 +64,17 @@ class ModuleRegistry {
         this.updateModuleState(module.id, ModuleState.INITIALIZING);
         
         if (module.initialize) {
-          console.log(`[MODULE_LIFECYCLE] Initializing ${module.id}...`);
           await module.initialize();
         }
         
         this.updateModuleState(module.id, ModuleState.ACTIVE);
       } catch (error) {
-        console.error(`[MODULE_LIFECYCLE] Failed to initialize module ${module.id}:`, error);
+        logger.error('MODULE_LIFECYCLE', `Failed to initialize ${module.id}`, error);
         this.updateModuleState(module.id, ModuleState.FAILED);
       }
     }
     
-    console.log('[MODULE_REGISTRY] Module synchronization complete.');
+    logger.info('MODULE_REGISTRY', 'Module synchronization complete.');
   }
 
   private getSortedModules(): RegisteredModule[] {
@@ -87,7 +91,7 @@ class ModuleRegistry {
       this.modules.set(id, { ...module });
       
       this.syncWithStore();
-      console.log(`[MODULE_HEALTH] ${id} -> ${state}`);
+      logger.debug('MODULE_HEALTH', `${id} -> ${state}`);
     }
   }
 

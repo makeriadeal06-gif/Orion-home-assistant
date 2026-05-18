@@ -23,6 +23,7 @@ export interface OrionModule {
   healthcheck?: () => Promise<boolean>;
   initialize?: () => Promise<void>;
   destroy?: () => Promise<void>;
+  metadata?: Record<string, any>;
 }
 
 export interface RegisteredModule extends OrionModule {

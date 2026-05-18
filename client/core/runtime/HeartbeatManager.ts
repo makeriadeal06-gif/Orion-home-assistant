@@ -1,5 +1,7 @@
 import { socketManager, SocketState } from './SocketManager';
 import { mqttManager, MqttState } from './MqttManager';
+import { logger } from '../logger/Logger';
+import { ProductionRecoveryEngine } from '../production/recovery/ProductionRecoveryEngine';
 
 class HeartbeatManager {
   private static instance: HeartbeatManager;
@@ -17,12 +19,16 @@ class HeartbeatManager {
 
   public start() {
     if (this.interval) return;
-    console.log('[HEARTBEAT] Monitoring loop active');
-    this.interval = setInterval(() => this.performHealthCheck(), 15000);
+    logger.info('RUNTIME', 'Monitoring pulse active [CALM_MODE]');
+    this.interval = setInterval(() => this.performHealthCheck(), 30000); // 30s for Calm Mode
   }
 
   private performHealthCheck() {
     this.lastBeat = Date.now();
+    
+    // Core Pulse
+    ProductionRecoveryEngine.ping('INTERNAL_RUNTIME');
+
     const sState = socketManager.getState();
     const mState = mqttManager.getState();
 

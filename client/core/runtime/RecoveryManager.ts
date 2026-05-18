@@ -1,13 +1,14 @@
 import { socketManager, SocketState } from './SocketManager';
 import { mqttManager, MqttState } from './MqttManager';
 import { useSystemStore } from '@core/state/stores/useSystemStore';
+import { logger } from '../logger/Logger';
 
 class RecoveryManager {
   private static instance: RecoveryManager;
   private recoveryLock = false;
   private cooldownTimer: any = null;
   private lastRecovery = 0;
-  private COOLDOWN_MS = 60000; // 1 minute between recovery bursts
+  private COOLDOWN_MS = 120000; // 2 minutes between recovery bursts for Calm Mode
 
   private constructor() {}
 
@@ -30,24 +31,12 @@ class RecoveryManager {
 
     let needsRecovery = false;
 
-    // Smart check: Only recover if state is strictly FAILED and not already moving
-    // Or if it's been too long in a DEGRADED state (optional but safe)
     if (sState === SocketState.FAILED) needsRecovery = true;
-    
-    // MQTT specific: If it's FAILED but the circuit breaker is OPEN, we ARE in VIRTUAL mode.
-    // In VIRTUAL mode, we don't want the recovery engine to keep hitting it unless the user manually resets.
-    // However, if it's FAILED and we still have hope, it might hit this.
-    if (mState === MqttState.FAILED) {
-      // Check if it's already in VIRTUAL_MODE via manager state
-      // Actually, mqttManager.getState() returns FAILED if retries exceeded.
-      // We should check the manager's mode if possible.
-      // Let's rely on the cooldown for now.
-      needsRecovery = true;
-    }
+    if (mState === MqttState.FAILED) needsRecovery = true;
 
     if (needsRecovery) {
       if (now - this.lastRecovery < this.COOLDOWN_MS) {
-        console.warn('[RECOVERY] Recovery cooldown active. Blocking request.');
+        logger.trace('RECOVERY', 'Supressing concurrent recovery request (Cooldown active)');
         return;
       }
       this.triggerRecovery();
@@ -61,19 +50,16 @@ class RecoveryManager {
     const sState = socketManager.getState();
     const mState = mqttManager.getState();
     
-    console.log(`[RECOVERY] System evaluation: Socket=${sState}, MQTT=${mState}`);
+    logger.info('RECOVERY', `Adaptive_System_Evaluation: S:${sState}, M:${mState}`);
 
-    // Decoupled recovery: Only fix what is broken
     if (sState === SocketState.FAILED) {
-      console.log('[RECOVERY] Resetting Socket Layer');
+      logger.info('RECOVERY', 'Resetting_Socket_Transport_Layer');
       socketManager.disconnect();
       setTimeout(() => socketManager.connect(), 1000);
     }
 
     if (mState === MqttState.FAILED) {
-      console.log('[RECOVERY] Resetting MQTT Layer');
-      // If MQTT is FAILED, it might be the circuit breaker. 
-      // We'll let mqttManager.connect() handle the circuit breaker check.
+      logger.info('RECOVERY', 'Resetting_Mqtt_Infrastructure_Bridge');
       mqttManager.disconnect();
       setTimeout(() => mqttManager.connect(), 2000);
     }
@@ -82,7 +68,7 @@ class RecoveryManager {
   }
 
   public startWatchdog() {
-    setInterval(() => this.evaluateSystem(), 30000);
+    setInterval(() => this.evaluateSystem(), 60000); // 60s audit
   }
 }
 
